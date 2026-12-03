@@ -26,3 +26,8 @@ dist-ssr
 .env.development
 .env.production
 .env.staging
+
+# PocketBase (dados locais, segredos e migration com hashes do dump)
+pocketbase/pb_data/
+pocketbase/.env
+pocketbase/pb_migrations/1775500000_import_users_local.js

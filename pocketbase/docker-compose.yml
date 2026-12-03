@@ -1,0 +1,30 @@
+# PocketBase — Patinhas do Instituto
+#
+# Single container replacing the whole self-hosted Supabase stack.
+# Public entrypoint: the tailscale funnel (funnel-patinhas) currently proxies
+#   HTTPS -> http://patinhas-caddy:80
+# At cutover, repoint that proxy to http://patinhas-pocketbase:8090 (and add
+# the `students` network below) — until then PocketBase is loopback-only.
+#
+# Secrets live in .env next to this file (see .env.example). Never commit it.
+services:
+  pocketbase:
+    build: .
+    container_name: patinhas-pocketbase
+    restart: unless-stopped
+    ports:
+      # Loopback only. The tailscale funnel is the sole public route.
+      - "127.0.0.1:8090:8090"
+    environment:
+      # Used by pb_hooks/main.pb.js (adoption notification e-mail).
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+    volumes:
+      - ./pb_data:/pb_data
+      - ./pb_migrations:/pb_migrations:ro
+      - ./pb_hooks:/pb_hooks:ro
+    # Enable at cutover so funnel-patinhas can resolve this container by name:
+    # networks:
+    #   - students
+# networks:
+#   students:
+#     external: true
