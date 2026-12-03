@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { fetchGatos } from "@/lib/backend";
-import { thumbUrl } from "@/lib/pb";
+import { CatImg } from "@/components/CatImg";
 import { Loader2, Pencil } from "lucide-react";
 import {
   Dialog,
@@ -110,13 +110,10 @@ const Memorial = () => {
                     style={{ background: "hsl(0 0% 85%)" }}
                   >
                     {cat.fotos?.[0] ? (
-                      <img
-                        src={thumbUrl(cat.fotos[0], "300x300")}
-                        loading="lazy"
-                        decoding="async"
+                      <CatImg
+                        src={cat.fotos[0]}
                         alt={cat.nome}
-                        className="w-full h-full object-cover"
-                        style={{ filter: "grayscale(100%)" }}
+                        className="w-full h-full object-cover grayscale"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
@@ -164,13 +161,10 @@ const Memorial = () => {
                       style={{ background: "hsl(0 0% 85%)" }}
                     >
                       {cat.fotos?.[0] ? (
-                        <img
-                          src={thumbUrl(cat.fotos[0], "300x300")}
-                          loading="lazy"
-                          decoding="async"
+                        <CatImg
+                          src={cat.fotos[0]}
                           alt={cat.nome}
-                          className="w-full h-full object-cover"
-                          style={{ filter: "grayscale(100%)" }}
+                          className="w-full h-full object-cover grayscale"
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
@@ -231,13 +225,10 @@ const Memorial = () => {
 
               <div className="space-y-4">
                 {selectedCat.fotos?.[0] && (
-                  <img
-                    src={thumbUrl(selectedCat.fotos[0], "600x600")}
-                    loading="lazy"
-                    decoding="async"
+                  <CatImg
+                    src={selectedCat.fotos[0]}
                     alt={selectedCat.nome}
-                    className="w-full h-64 object-cover rounded-2xl"
-                    style={{ filter: "grayscale(100%)" }}
+                    className="w-full h-64 object-cover rounded-2xl grayscale"
                   />
                 )}
 

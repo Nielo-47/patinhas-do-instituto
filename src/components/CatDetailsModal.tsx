@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useState } from "react";
-import { thumbUrl } from "@/lib/pb";
 
 interface CatDetailsModalProps {
   cat: {
@@ -86,9 +85,7 @@ export const CatDetailsModal = ({
                 {cat.fotos.map((foto, index) => (
                   <img
                     key={index}
-                    src={thumbUrl(foto, "600x600")}
-                    loading="lazy"
-                    decoding="async"
+                    src={foto}
                     alt={`${cat.nome} - foto ${index + 1}`}
                     className="rounded-lg w-full aspect-ratio object-cover cursor-pointer hover:opacity-90 transition"
                     onClick={() => setSelectedImage(foto)}

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { fetchGatos } from "@/lib/backend";
-import { thumbUrl } from "@/lib/pb";
+import { CatImg } from "@/components/CatImg";
 import { Loader2, Pencil } from "lucide-react";
 import {
   Dialog,
@@ -119,13 +119,10 @@ const Adotados = () => {
                     style={{ background: "hsl(0 0% 85%)" }}
                   >
                     {cat.fotos?.[0] ? (
-                      <img
-                        src={thumbUrl(cat.fotos[0], "300x300")}
-                        loading="lazy"
-                        decoding="async"
+                      <CatImg
+                        src={cat.fotos[0]}
                         alt={cat.nome}
                         className="w-full h-full object-cover"
-                        // Filtro grayscale removido para imagens coloridas
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
@@ -170,10 +167,8 @@ const Adotados = () => {
                       style={{ background: "hsl(0 0% 85%)" }}
                     >
                       {cat.fotos?.[0] ? (
-                        <img
-                          src={thumbUrl(cat.fotos[0], "300x300")}
-                          loading="lazy"
-                          decoding="async"
+                        <CatImg
+                          src={cat.fotos[0]}
                           alt={cat.nome}
                           className="w-full h-full object-cover"
                         />
@@ -251,15 +246,10 @@ const Adotados = () => {
                   )}
 
                   {selectedCat.fotos?.map((foto, index) => (
-                    <img
+                    <CatImg
                       key={index}
-                      src={thumbUrl(foto, "600x600")}
-                      loading="lazy"
-                      decoding="async"
+                      src={foto}
                       alt={`${selectedCat.nome} foto ${index + 1}`}
-                      // width behavior:
-                      // - object-cover fills the square area
-                      // - max-w limits width for single-photo case
                       className="w-full aspect-square object-cover rounded-2xl max-w-64"
                     />
                   ))}

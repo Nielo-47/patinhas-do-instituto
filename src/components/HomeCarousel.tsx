@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { fetchSlides } from "@/lib/backend";
 import type { CarouselSlide } from "@/lib/backend";
-import { thumbUrl } from "@/lib/pb";
 import {
   ChevronLeft,
   ChevronRight,
@@ -76,7 +75,7 @@ export const HomeCarousel = () => {
         <div className="relative w-full aspect-square">
           {hasSlides ? (
             <img
-              src={thumbUrl(current!.imagem_url, "600x600")}
+              src={current!.imagem_url}
               alt={current!.descricao || "Slide"}
               className="w-full h-full object-cover"
             />
