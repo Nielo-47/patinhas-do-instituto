@@ -6,7 +6,7 @@ export type CatStatus =
   | "desconhecido";
 export type CatSex = "macho" | "femea" | "desconhecido";
 
-interface Protetor {
+export interface Protetor {
   id: string;
   nome: string;
   email: string;
@@ -16,15 +16,16 @@ interface Protetor {
   gatos_editados: number;
   foto_url: string | null;
   forma_de_contato: string | null;
+  is_admin: boolean;
 }
 
-interface Atividade {
+export interface Atividade {
   data_referencia: string;
   gatos_cadastrados_mes: number;
   gatos_editados_mes: number;
 }
 
-interface Cat {
+export interface Cat {
   id: string;
   nome: string;
   sexo: string;
@@ -34,9 +35,22 @@ interface Cat {
   data_ultima_vacinacao: string | null;
   local_encontrado: string | null;
   caracteristicas: string | null;
-  fotos: string[] | null;
-  data_adocao_falecimento: Date | null;
+  fotos: string[];
+  data_adocao_falecimento: string | null;
   mensagem: string | null;
+  protetor: string | null;
+  created: string;
 }
 
-export type { Protetor, Atividade, Cat };
+export interface PedidoAdocao {
+  id: string;
+  data_pedido: string;
+  nome_candidato: string;
+  contato_candidato: string;
+  status: "Pendente" | "Aprovado" | "Rejeitado";
+  gatos: {
+    id: string;
+    nome: string | null;
+    fotos: string[];
+  } | null;
+}
