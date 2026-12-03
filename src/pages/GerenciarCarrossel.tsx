@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/lib/supabase";
+import {
+  fetchSlides as fetchSlidesBackend,
+  saveSlide,
+  deleteSlide,
+} from "@/lib/backend";
+import type { CarouselSlide } from "@/lib/backend";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -26,14 +31,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-
-interface CarouselSlide {
-  id?: string;
-  imagem_url: string;
-  descricao: string | null;
-  ordem: number;
-  ativo: boolean;
-}
 
 const DESCRIPTION_MAX = 300; // change as desired
 
@@ -57,6 +54,10 @@ const GerenciarCarrossel = () => {
     ordem: 0,
     ativo: true,
   });
+  // Arquivo novo selecionado (enviado junto ao form no submit) e o nome
+  // de arquivo já existente no PocketBase (preservado se não trocar).
+  const [novaImagem, setNovaImagem] = useState<File | null>(null);
+  const [imagemExistente, setImagemExistente] = useState<string | null>(null);
 
   useEffect(() => {
     checkAdminAccess();
@@ -97,13 +98,11 @@ const GerenciarCarrossel = () => {
 
   const fetchSlides = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("carrossel_home")
-      .select("*")
-      .order("ordem", { ascending: true });
-
-    if (!error && data) {
+    try {
+      const data = await fetchSlidesBackend(false);
       setSlides(data);
+    } catch (error) {
+      console.error(error);
     }
     setLoading(false);
   };
@@ -122,34 +121,14 @@ const GerenciarCarrossel = () => {
     setUploading(true);
 
     try {
-      const fileExt = file.name.split(".").pop();
-      const fileName = `carousel-${Date.now()}.${fileExt}`;
-      const filePath = `carousel/${fileName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("cat-photos")
-        .upload(filePath, file);
-
-      if (uploadError) {
-        throw uploadError;
-      }
-
-      // getPublicUrl returns an object; adapt to your supabase client shape
-      const { data } = supabase.storage
-        .from("cat-photos")
-        .getPublicUrl(filePath);
-
-      // prefer data.publicUrl or data.public_url depending on version
-      const publicUrl =
-        (data && ((data as any).publicUrl || (data as any).public_url)) || "";
-
-      setFormData((prev) => ({ ...prev, imagem_url: publicUrl || localUrl }));
-      // keep the spinner until the <img onLoad> sets imageLoaded = true
+      // Sem upload avulso: guardamos o arquivo e mostramos o preview local;
+      // o envio acontece junto com o formulário.
+      setNovaImagem(file);
+      setFormData((prev) => ({ ...prev, imagem_url: "" }));
       toast.success("Imagem adicionada!");
     } catch (err) {
       console.error(err);
-      toast.error("Erro ao fazer upload da imagem");
-      // clean up preview if upload failed
+      toast.error("Erro ao processar imagem");
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
         setPreviewUrl(null);
@@ -170,6 +149,7 @@ const GerenciarCarrossel = () => {
         ordem: slide.ordem,
         ativo: slide.ativo,
       });
+      setImagemExistente(slide.imagem_url.split("/").pop() || null);
       // don't set previewUrl here; we'll show the remote url and wait for onLoad
       setPreviewUrl(null);
     } else {
@@ -180,15 +160,19 @@ const GerenciarCarrossel = () => {
         ordem: slides.length,
         ativo: true,
       });
+      setImagemExistente(null);
       setPreviewUrl(null);
       setImageLoaded(false);
     }
+    setNovaImagem(null);
     setModalOpen(true);
   };
 
   const closeModal = () => {
     setModalOpen(false);
     setEditingSlide(null);
+    setNovaImagem(null);
+    setImagemExistente(null);
     setFormData({
       imagem_url: "",
       descricao: "",
@@ -205,28 +189,25 @@ const GerenciarCarrossel = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!formData.imagem_url) {
-      toast.error("Por favor, adicione uma imagem");
-      return;
-    }
-
     try {
-      if (editingSlide) {
-        const { error } = await supabase
-          .from("carrossel_home")
-          .update(formData)
-          .eq("id", editingSlide.id);
-
-        if (error) throw error;
-        toast.success("Slide atualizado com sucesso!");
-      } else {
-        const { error } = await supabase
-          .from("carrossel_home")
-          .insert([formData]);
-
-        if (error) throw error;
-        toast.success("Slide criado com sucesso!");
+      // imagem_url do formData só existe no fluxo antigo; a fonte de
+      // verdade agora é novaImagem (File) ou imagemExistente (nome salvo).
+      const temImagem = !!novaImagem || !!imagemExistente;
+      if (!temImagem) {
+        toast.error("Por favor, adicione uma imagem");
+        return;
       }
+      await saveSlide(
+        editingSlide?.id ?? null,
+        {
+          descricao: formData.descricao,
+          ordem: formData.ordem,
+          ativo: formData.ativo,
+        },
+        novaImagem,
+        novaImagem ? null : imagemExistente
+      );
+      toast.success(editingSlide ? "Slide atualizado com sucesso!" : "Slide criado com sucesso!");
 
       closeModal();
       fetchSlides();
@@ -240,12 +221,7 @@ const GerenciarCarrossel = () => {
     if (!confirm("Tem certeza que deseja deletar este slide?")) return;
 
     try {
-      const { error } = await supabase
-        .from("carrossel_home")
-        .delete()
-        .eq("id", id);
-
-      if (error) throw error;
+      await deleteSlide(id);
 
       toast.success("Slide deletado com sucesso!");
       fetchSlides();
@@ -260,17 +236,16 @@ const GerenciarCarrossel = () => {
 
     try {
       // Atualiza apenas o campo ativo, admin necessário
-      const { data, error } = await supabase
-        .from("carrossel_home")
-        .update({ ativo: !slide.ativo })
-        .eq("id", slide.id)
-        .select(); // retorna a linha atualizada
-
-      if (error) {
-        console.error("Erro ao atualizar slide:", error);
-        toast.error(`Não foi possível atualizar o slide: ${error.message}`);
-        return;
-      }
+      await saveSlide(
+        slide.id,
+        {
+          descricao: slide.descricao || "",
+          ordem: slide.ordem,
+          ativo: !slide.ativo,
+        },
+        null,
+        slide.imagem_url.split("/").pop() || null
+      );
 
       // Atualiza localmente a lista de slides sem refetch completo
       setSlides((prev) =>
@@ -437,6 +412,8 @@ const GerenciarCarrossel = () => {
                         URL.revokeObjectURL(previewUrl);
                         setPreviewUrl(null);
                       }
+                      setNovaImagem(null);
+                      setImagemExistente(null);
                       setFormData({ ...formData, imagem_url: "" });
                       setImageLoaded(false);
                     }}
@@ -537,7 +514,7 @@ const GerenciarCarrossel = () => {
               <Button
                 type="submit"
                 className="flex-1"
-                disabled={uploading || !formData.imagem_url}
+                disabled={uploading}
               >
                 {editingSlide ? "💾 Atualizar" : "✨ Criar Slide"}
               </Button>

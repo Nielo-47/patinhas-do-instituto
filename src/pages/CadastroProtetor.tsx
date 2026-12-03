@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { supabase } from "@/lib/supabase";
+import { signUp } from "@/lib/backend";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2, UserPlus, Award, Star, Shield } from "lucide-react";
@@ -57,38 +57,16 @@ const CadastroProtetor = () => {
     setLoading(true);
 
     try {
-      // Criar usuário no Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email,
-        password: senha,
-        options: {
-          data: {
-            nome,
-            campus,
-          },
-        },
-      });
+      // No PocketBase o usuário de auth e o perfil são o mesmo registro;
+      // o helper envia is_admin (o hook do servidor só aceita de admins).
+      const { error: authError } = await signUp(email, senha, nome, campus, isAdmin);
 
       if (authError) throw authError;
 
-      if (authData.user) {
-        const { error: insertError } = await supabase
-          .from("protetores")
-          .insert({
-            id: authData.user.id,
-            nome,
-            email,
-            campus,
-            is_admin: isAdmin,
-          });
-
-        if (insertError) throw insertError;
-
-        toast.success("Protetor cadastrado com sucesso!");
-        navigate("/protetores");
-      }
+      toast.success("Protetor cadastrado com sucesso! E-mail de confirmação enviado.");
+      navigate("/protetores");
     } catch (error: any) {
-      toast.error(error.message || "Erro ao cadastrar protetor");
+      toast.error(error?.response?.message || error?.message || "Erro ao cadastrar protetor");
       console.error(error);
     } finally {
       setLoading(false);

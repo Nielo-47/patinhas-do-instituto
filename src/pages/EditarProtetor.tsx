@@ -5,7 +5,13 @@ import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/lib/supabase";
+import {
+  signOut,
+  fetchProtetor,
+  saveProtetor,
+  saveProtetorSemFoto,
+  deleteProtetor,
+} from "@/lib/backend";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -13,7 +19,6 @@ import {
   Upload,
   X,
   UserCircle,
-  Award,
   Star,
   Shield,
 } from "lucide-react";
@@ -31,16 +36,19 @@ const EditarProtetor = () => {
   const [email, setEmail] = useState("");
   const [campus, setCampus] = useState("");
   const [formaContato, setFormaContato] = useState("");
-  const [fotoUrl, setFotoUrl] = useState<string | null>(null);
+  // Foto existente (nome de arquivo no PocketBase) ou nova (File local).
+  const [fotoUrl, setFotoUrl] = useState<string | null>(null); // URL p/ preview
+  const [novaFoto, setNovaFoto] = useState<File | null>(null);
+  const [removerFoto, setRemoverFoto] = useState(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false); // novo estado
 
   useEffect(() => {
     checkAccess();
-    fetchProtetor();
+    fetchProtetorData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const checkAccess = async () => {
+  const checkAccess = () => {
     // Wait for auth to load
     if (authLoading) return;
 
@@ -56,24 +64,20 @@ const EditarProtetor = () => {
     }
   };
 
-  const fetchProtetor = async () => {
+  const fetchProtetorData = async () => {
     if (!id) return;
 
-    const { data, error } = await supabase
-      .from("protetores")
-      .select("*")
-      .eq("id", id)
-      .single();
+    const data = await fetchProtetor(id);
 
-    if (!error && data) {
+    if (data) {
       setNome(data.nome);
       setEmail(data.email);
       setCampus(data.campus);
       setFormaContato(data.forma_de_contato || "");
       setFotoUrl(data.foto_url);
       setIsAdmin(!!data.is_admin);
-    } else if (error) {
-      console.error("Erro ao buscar protetor:", error);
+    } else {
+      console.error("Erro ao buscar protetor");
       toast.error("Erro ao carregar dados do protetor");
     }
   };
@@ -84,30 +88,25 @@ const EditarProtetor = () => {
 
     setUploading(true);
 
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${id}-${Date.now()}.${fileExt}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from("protetor-photos")
-      .upload(fileName, file);
-
-    if (uploadError) {
-      toast.error("Erro ao fazer upload da foto");
-      setUploading(false);
-      return;
+    // Sem upload avulso: guardamos o arquivo e mostramos preview local;
+    // o envio acontece junto com o formulário.
+    if (fotoUrl && fotoUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(fotoUrl);
     }
-
-    const {
-      data: { publicUrl },
-    } = supabase.storage.from("protetor-photos").getPublicUrl(fileName);
-
-    setFotoUrl(publicUrl);
+    setNovaFoto(file);
+    setFotoUrl(URL.createObjectURL(file));
+    setRemoverFoto(false);
     toast.success("Foto adicionada!");
     setUploading(false);
   };
 
   const removePhoto = () => {
+    if (fotoUrl && fotoUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(fotoUrl);
+    }
+    setNovaFoto(null);
     setFotoUrl(null);
+    setRemoverFoto(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -117,34 +116,35 @@ const EditarProtetor = () => {
       toast.error("Você precisa estar logado");
       return;
     }
+    if (!id) return;
 
     setLoading(true);
 
     try {
-      const updatePayload: any = {
-        nome,
-        email,
-        campus,
-        forma_de_contato: formaContato || null,
-        foto_url: fotoUrl,
-      };
-
-      // só inclua is_admin se o usuário atual for admin (para evitar autoset por usuários comuns)
-      if (isProtetorAdmin) {
-        updatePayload.is_admin = isAdmin;
+      if (removerFoto && !novaFoto) {
+        await saveProtetorSemFoto(id, {
+          nome,
+          campus,
+          forma_de_contato: formaContato || null,
+          isAdmin: isProtetorAdmin ? isAdmin : null,
+        });
+      } else {
+        await saveProtetor(
+          id,
+          {
+            nome,
+            campus,
+            forma_de_contato: formaContato || null,
+          },
+          novaFoto,
+          isProtetorAdmin ? isAdmin : null
+        );
       }
-
-      const { error } = await supabase
-        .from("protetores")
-        .update(updatePayload)
-        .eq("id", id);
-
-      if (error) throw error;
 
       toast.success("Perfil atualizado com sucesso!");
       navigate("/protetores");
-    } catch (error) {
-      toast.error("Erro ao atualizar perfil");
+    } catch (error: any) {
+      toast.error(error?.response?.message || "Erro ao atualizar perfil");
       console.error(error);
     } finally {
       setLoading(false);
@@ -168,16 +168,14 @@ const EditarProtetor = () => {
     setDeleting(true);
 
     try {
-      const { error } = await supabase.from("protetores").delete().eq("id", id);
-
-      if (error) throw error;
+      await deleteProtetor(id);
 
       toast.success("Protetor deletado com sucesso!");
 
       // se o usuário deletou o próprio perfil, deslogue / redirecione para auth
       if (protetorId === id) {
         try {
-          await supabase.auth.signOut();
+          await signOut();
         } catch (e) {
           // ignore signout errors
         }
@@ -188,14 +186,7 @@ const EditarProtetor = () => {
       navigate("/protetores");
     } catch (error: any) {
       console.error("Erro ao deletar protetor:", error);
-      // se for 403/forbidden provável problema de RLS/permissão
-      if (error?.status === 403 || error?.code === "42501") {
-        toast.error(
-          "Permissão negada ao tentar deletar. Apenas administradores ou o dono da conta podem deletar."
-        );
-      } else {
-        toast.error("Erro ao deletar protetor");
-      }
+      toast.error(error?.response?.message || "Erro ao deletar protetor");
     } finally {
       setDeleting(false);
     }
@@ -280,6 +271,8 @@ const EditarProtetor = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
+                  disabled
+                  title="No momento a troca de e-mail precisa ser solicitada aos administradores"
                   className="rounded-xl"
                 />
               </div>

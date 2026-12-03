@@ -1,7 +1,14 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import {
+  fetchPedidos,
+  fetchGatos,
+  updatePedidoStatus,
+  aprovarPedido,
+  reassignPedido,
+} from "@/lib/backend";
+import type { PedidoAdocao } from "@/lib/models";
 import { useAuth } from "@/contexts/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -31,35 +38,21 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 
-// Definindo o tipo para um pedido para melhor type safety
-interface Pedido {
-  id: string;
-  data_pedido: string;
-  nome_candidato: string;
-  contato_candidato: string;
-  status: "Pendente" | "Aprovado" | "Rejeitado";
-  gatos: {
-    id: string;
-    nome: string | null;
-    fotos: string[] | null;
-  } | null;
-}
-
 export default function PedidosAdocao() {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [pedidoParaAprovar, setPedidoParaAprovar] = useState<Pedido | null>(
+  const [pedidoParaAprovar, setPedidoParaAprovar] = useState<PedidoAdocao | null>(
     null
   );
   const [mensagemComemorativa, setMensagemComemorativa] = useState("");
 
   // Novos estados para o fluxo de reassignment de status do gato
   const [reassignDialogOpen, setReassignDialogOpen] = useState(false);
-  const [reassignPedido, setReassignPedido] = useState<{
-    pedido: Pedido;
+  const [reassignPedidoState, setReassignPedidoState] = useState<{
+    pedido: PedidoAdocao;
     novoPedidoStatus: string;
   } | null>(null);
   const [novoStatusGato, setNovoStatusGato] = useState<string>("no_campus");
@@ -73,28 +66,11 @@ export default function PedidosAdocao() {
 
   const { data: pedidos } = useQuery({
     queryKey: ["pedidos_adocao"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pedidos_adocao")
-        .select(
-          `
-          id, data_pedido, nome_candidato, contato_candidato, status,
-          gatos ( id, nome, fotos )
-        `
-        )
-        .order("data_pedido", { ascending: false });
-
-      if (error) throw error;
-      // Cast status to the correct union type
-      return data?.map((pedido: any) => ({
-        ...pedido,
-        status: pedido.status as "Pendente" | "Aprovado" | "Rejeitado",
-      })) as Pedido[];
-    },
+    queryFn: fetchPedidos,
     enabled: !!user,
   });
 
-  const updatePedidoStatus = useMutation({
+  const updatePedidoStatusMutation = useMutation({
     mutationFn: async ({
       pedidoId,
       novoStatus,
@@ -102,11 +78,7 @@ export default function PedidosAdocao() {
       pedidoId: string;
       novoStatus: string;
     }) => {
-      const { error } = await supabase
-        .from("pedidos_adocao")
-        .update({ id: pedidoId, status: novoStatus })
-        .eq("id", pedidoId);
-      if (error) throw error;
+      await updatePedidoStatus(pedidoId, novoStatus);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pedidos_adocao"] });
@@ -115,7 +87,7 @@ export default function PedidosAdocao() {
     onError: (error: any) => {
       toast({
         title: "Erro ao atualizar status do pedido",
-        description: error.message,
+        description: error?.response?.message || error?.message,
         variant: "destructive",
       });
     },
@@ -126,32 +98,11 @@ export default function PedidosAdocao() {
       pedido,
       mensagem,
     }: {
-      pedido: Pedido;
+      pedido: PedidoAdocao;
       mensagem: string;
     }) => {
-      // 1. Atualizar status do gato e data de adoção
-      const { error: gatoError } = await supabase
-        .from("gatos")
-        .update({
-          id: pedido.gatos!.id,
-          protetor_id: (pedido.gatos as any).protetor_id, // ajuste conforme necessário para obter o protetor_id
-          status: "adotado",
-          data_adocao_falecimento: new Date().toISOString(),
-          mensagem: mensagem, // Adiciona a mensagem comemorativa
-        })
-        .eq("id", pedido.gatos!.id);
-
-      if (gatoError)
-        throw new Error(`Erro ao atualizar gato: ${gatoError.message}`);
-
-      // 2. Atualizar status do pedido
-      const { error: pedidoError } = await supabase
-        .from("pedidos_adocao")
-        .update({ id: pedido.id, status: "Aprovado" })
-        .eq("id", pedido.id);
-
-      if (pedidoError)
-        throw new Error(`Erro ao atualizar pedido: ${pedidoError.message}`);
+      // 1. Atualizar status do gato e data de adoção; 2. aprovar o pedido.
+      await aprovarPedido(pedido, mensagem);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pedidos_adocao"] });
@@ -162,35 +113,13 @@ export default function PedidosAdocao() {
     onError: (error: any) => {
       toast({
         title: "Erro ao aprovar adoção",
-        description: error.message,
+        description: error?.response?.message || error?.message,
         variant: "destructive",
       });
     },
   });
 
-  // Função que fará o update do gato quando for necessário reassignment
-  const updateGatoStatus = async (
-    gatoId: string,
-    statusToSet: string
-  ): Promise<void> => {
-    // Se estiver setando algo diferente de 'adotado', limpar data_adocao_falecimento
-    const updatePayload: any =
-      statusToSet === "adotado"
-        ? {
-            status: statusToSet,
-            data_adocao_falecimento: new Date().toISOString(),
-          }
-        : { status: statusToSet, data_adocao_falecimento: null };
-
-    const { error } = await supabase
-      .from("gatos")
-      .update(updatePayload)
-      .eq("id", gatoId);
-
-    if (error) throw error;
-  };
-
-  const handleStatusChange = async (pedido: Pedido, novoStatus: string) => {
+  const handleStatusChange = async (pedido: PedidoAdocao, novoStatus: string) => {
     // nada a fazer se não mudou
     if (novoStatus === pedido.status) return;
 
@@ -203,37 +132,32 @@ export default function PedidosAdocao() {
 
     // 2) Se não é aprovação, e o pedido não tem gato associado, apenas atualize o pedido.
     if (!pedido.gatos || !pedido.gatos.id) {
-      updatePedidoStatus.mutate({ pedidoId: pedido.id, novoStatus });
+      updatePedidoStatusMutation.mutate({ pedidoId: pedido.id, novoStatus });
       return;
     }
 
     try {
       // 3) Buscar status atual do gato para decidir se precisamos reassign
-      const { data: gatoRow, error: gatoError } = await supabase
-        .from("gatos")
-        .select("status")
-        .eq("id", pedido.gatos.id)
-        .single();
+      const gatosList = await fetchGatos({});
+      const gatoRow = gatosList.find((g) => g.id === pedido.gatos!.id);
 
-      if (gatoError) throw gatoError;
-
-      const gatoStatusAtual: string = gatoRow?.status;
+      const gatoStatusAtual: string = gatoRow?.status ?? "";
 
       // 4) Se o gato já está 'adotado' e estamos mudando o pedido para algo diferente de "Aprovado"
       //    (já tratamos "Aprovado" acima), perguntamos ao usuário qual novo status aplicar ao gato.
       if (gatoStatusAtual === "adotado") {
-        setReassignPedido({ pedido, novoPedidoStatus: novoStatus });
+        setReassignPedidoState({ pedido, novoPedidoStatus: novoStatus });
         setNovoStatusGato("no_campus"); // valor default no select do dialog
         setReassignDialogOpen(true);
         return;
       }
 
       // 5) Caso padrão: apenas atualize o pedido
-      updatePedidoStatus.mutate({ pedidoId: pedido.id, novoStatus });
+      updatePedidoStatusMutation.mutate({ pedidoId: pedido.id, novoStatus });
     } catch (err: any) {
       toast({
         title: "Erro",
-        description: err.message || "Erro ao verificar status do gato",
+        description: err?.response?.message || err?.message || "Erro ao verificar status do gato",
         variant: "destructive",
       });
     }
@@ -241,27 +165,22 @@ export default function PedidosAdocao() {
 
   // Confirmar o reassign: atualiza o gato e depois o pedido
   const handleConfirmReassign = async () => {
-    if (!reassignPedido) return;
-    const { pedido, novoPedidoStatus } = reassignPedido;
+    if (!reassignPedidoState) return;
+    const { pedido, novoPedidoStatus } = reassignPedidoState;
 
     if (!pedido.gatos?.id) {
       toast({ title: "Gato não encontrado" });
       setReassignDialogOpen(false);
-      setReassignPedido(null);
+      setReassignPedidoState(null);
       return;
     }
 
     setReassignLoading(true);
 
     try {
-      // 1) atualizar o gato com o novo status escolhido pelo usuário
-      await updateGatoStatus(pedido.gatos.id, novoStatusGato);
-
-      // 2) atualizar o pedido com o status desejado
-      await supabase
-        .from("pedidos_adocao")
-        .update({ id: pedido.id, status: novoPedidoStatus })
-        .eq("id", pedido.id);
+      // 1) atualizar o gato com o novo status escolhido pelo usuário;
+      // 2) atualizar o pedido com o status desejado.
+      await reassignPedido(pedido, novoPedidoStatus, novoStatusGato);
 
       // sucesso
       queryClient.invalidateQueries({ queryKey: ["pedidos_adocao"] });
@@ -269,19 +188,19 @@ export default function PedidosAdocao() {
     } catch (err: any) {
       toast({
         title: "Erro ao atualizar",
-        description: err.message || "Erro ao atualizar gato/pedido",
+        description: err?.response?.message || err?.message || "Erro ao atualizar gato/pedido",
         variant: "destructive",
       });
     } finally {
       setReassignLoading(false);
       setReassignDialogOpen(false);
-      setReassignPedido(null);
+      setReassignPedidoState(null);
     }
   };
 
   const handleCancelReassign = () => {
     setReassignDialogOpen(false);
-    setReassignPedido(null);
+    setReassignPedidoState(null);
   };
 
   const handleConfirmarAprovacao = () => {

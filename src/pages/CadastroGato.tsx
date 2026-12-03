@@ -23,13 +23,24 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Dialog } from "@/components/ui/dialog";
-import { supabase, uploadCatPhoto } from "@/lib/supabase";
+import {
+  fetchGato,
+  saveGato,
+  deleteGato,
+} from "@/lib/backend";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2, Upload, X, Cat, Award, Star, Trash2 } from "lucide-react";
 import { CatSex, CatStatus } from "@/lib/models";
 import { compressImage, isImageFile, isFileSizeValid } from "@/lib/utils";
+
+// Uma foto pode ser um arquivo já salvo no PocketBase (nome) ou um novo
+// File aguardando o envio do formulário.
+interface FotoItem {
+  nome?: string; // arquivo existente
+  file?: File; // arquivo novo
+  url: string; // preview
+}
 
 const CadastroGato = () => {
   const { id } = useParams();
@@ -48,7 +59,7 @@ const CadastroGato = () => {
   const [dataVacinacao, setDataVacinacao] = useState("");
   const [localEncontrado, setLocalEncontrado] = useState("");
   const [caracteristicas, setCaracteristicas] = useState("");
-  const [fotos, setFotos] = useState<string[]>([]);
+  const [fotos, setFotos] = useState<FotoItem[]>([]);
 
   // Novos campos
   const [dataAdocaoFalecimento, setDataAdocaoFalecimento] = useState("");
@@ -63,34 +74,34 @@ const CadastroGato = () => {
   const fetchCat = async () => {
     if (!id) return;
 
-    const { data, error } = await supabase
-      .from("gatos")
-      .select("*")
-      .eq("id", id)
-      .single();
+    const cat = await fetchGato(id);
 
-    if (!error && data) {
-      setNome(data.nome);
-      setSexo(data.sexo);
-      setStatus(data.status);
-      setCastrado(data.castrado.toString());
-      setVacinado(data.vacinado.toString());
-      setDataVacinacao(data.data_ultima_vacinacao || "");
-      setLocalEncontrado(data.local_encontrado || "");
-      setCaracteristicas(data.caracteristicas || "");
-      setFotos(data.fotos || []);
-
-      if (data.data_adocao_falecimento) {
+    if (cat) {
+      setNome(cat.nome);
+      setSexo(cat.sexo as CatSex);
+      setStatus(cat.status as CatStatus);
+      setCastrado(cat.castrado.toString());
+      setVacinado(cat.vacinado.toString());
+      setDataVacinacao(cat.data_ultima_vacinacao || "");
+      setLocalEncontrado(cat.local_encontrado || "");
+      setCaracteristicas(cat.caracteristicas || "");
+      // As fotos mapeadas são URLs; o nome de arquivo do PocketBase
+      // (necessário para preservar o arquivo no reenvio do form) é o
+      // último segmento da URL.
+      setFotos(
+        (cat.fotos || []).map((url) => ({ nome: url.split("/").pop(), url }))
+      );
+      if (cat.data_adocao_falecimento) {
         const dateStr =
-          typeof data.data_adocao_falecimento === "string"
-            ? data.data_adocao_falecimento.split("T")[0]
-            : null;
+          cat.data_adocao_falecimento.split(" ")[0].split("T")[0] || "";
         if (dateStr) setDataAdocaoFalecimento(dateStr);
       } else {
         setDataAdocaoFalecimento("");
       }
-
-      setMensagem(data.mensagem || "");
+      setMensagem(cat.mensagem || "");
+    } else {
+      toast.error("Gato não encontrado");
+      navigate("/censo");
     }
   };
 
@@ -129,19 +140,14 @@ const CadastroGato = () => {
       });
 
       toast.success("Imagem otimizada!", { id: "compress" });
-      toast.loading("Fazendo upload...", { id: "upload" });
+      toast.loading("Preparando upload...", { id: "upload" });
 
-      // Upload da imagem comprimida
-      const tempId = id || "temp-" + Date.now();
-      const { data, error } = await uploadCatPhoto(compressedFile, tempId);
-
-      if (error) {
-        toast.error("Erro ao fazer upload da foto", { id: "upload" });
-        console.error(error);
-      } else if (data) {
-        setFotos([...fotos, data]);
-        toast.success("Foto adicionada com sucesso!", { id: "upload" });
-      }
+      // Sem upload avulso: o arquivo entra no FormData no submit.
+      setFotos([
+        ...fotos,
+        { file: compressedFile, url: URL.createObjectURL(compressedFile) },
+      ]);
+      toast.success("Foto adicionada com sucesso!", { id: "upload" });
     } catch (error) {
       console.error("Erro ao processar imagem:", error);
       toast.error("Erro ao processar imagem");
@@ -154,6 +160,8 @@ const CadastroGato = () => {
   };
 
   const removePhoto = (index: number) => {
+    const foto = fotos[index];
+    if (foto.url.startsWith("blob:")) URL.revokeObjectURL(foto.url);
     setFotos(fotos.filter((_, i) => i !== index));
   };
 
@@ -163,9 +171,7 @@ const CadastroGato = () => {
     setDeleting(true);
 
     try {
-      const { error } = await supabase.from("gatos").delete().eq("id", id);
-
-      if (error) throw error;
+      await deleteGato(id);
 
       toast.success("Gato excluído com sucesso!");
       navigate("/censo");
@@ -195,7 +201,7 @@ const CadastroGato = () => {
     setLoading(true);
 
     try {
-      const catData: any = {
+      const catData = {
         nome,
         sexo,
         status,
@@ -204,30 +210,29 @@ const CadastroGato = () => {
         data_ultima_vacinacao: dataVacinacao || null,
         local_encontrado: localEncontrado || null,
         caracteristicas: caracteristicas || null,
-        fotos: fotos.length > 0 ? fotos : null,
         data_adocao_falecimento:
           requiresDate && dataAdocaoFalecimento ? dataAdocaoFalecimento : null,
         mensagem: mensagem ? mensagem : null,
       };
 
-      if (isEditing) {
-        const { error } = await supabase
-          .from("gatos")
-          .update(catData)
-          .eq("id", id);
+      const existentes = fotos
+        .filter((f) => f.nome)
+        .map((f) => f.nome as string);
+      const novas = fotos
+        .filter((f) => f.file)
+        .map((f) => f.file as File);
 
-        if (error) throw error;
+      await saveGato(id ?? null, catData, existentes, novas);
+
+      if (isEditing) {
         toast.success("Gato atualizado com sucesso!");
       } else {
-        const { error } = await supabase.from("gatos").insert([catData]);
-
-        if (error) throw error;
         toast.success("Gato cadastrado com sucesso!");
       }
 
       navigate("/censo");
-    } catch (error) {
-      toast.error("Erro ao salvar gato");
+    } catch (error: any) {
+      toast.error(error?.response?.message || "Erro ao salvar gato");
       console.error(error);
     } finally {
       setLoading(false);
@@ -429,7 +434,7 @@ const CadastroGato = () => {
                 {fotos.map((foto, index) => (
                   <div key={index} className="relative">
                     <img
-                      src={foto}
+                      src={foto.url}
                       alt={`Foto ${index + 1}`}
                       className="w-32 h-32 object-cover rounded-xl"
                     />
@@ -463,7 +468,7 @@ const CadastroGato = () => {
                       </>
                     ) : (
                       <>
-                        <Upload className="w-8 h-8 text-accent mb-2" />
+                        <Upload className="w-8 h-8 animate-spin text-accent mb-2" />
                         <span className="text-xs text-accent text-center px-2">
                           Adicionar foto
                         </span>

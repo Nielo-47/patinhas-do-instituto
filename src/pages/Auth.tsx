@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
-import { signIn, resetPassword } from "@/lib/supabase";
+import { signIn, resetPassword } from "@/lib/backend";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { Logo } from "@/components/Logo";
@@ -59,30 +59,28 @@ const Auth = () => {
         );
 
         if (error) {
-          // ⚠️ Novo tratamento: conta não confirmada
-          if (
-            error.message.includes("Email not confirmed") ||
-            error.message.includes("Email not confirmed") ||
-            error.message.toLowerCase().includes("confirm")
-          ) {
+          // Conta não confirmada: o PocketBase recusa o login enquanto
+          // `verified` for false (authRule "verified = true").
+          const msg =
+            (error as { response?: { message?: string } }).response?.message ??
+            (error as Error)?.message ??
+            "";
+          if (msg.toLowerCase().includes("collection requirements")) {
             toast.warning(
               "Seu e-mail ainda não foi confirmado. Verifique sua caixa de entrada e clique no link de confirmação antes de fazer login.",
             );
             return;
           }
 
-          // Tratamento existente
-          if (error.message.includes("Invalid login credentials")) {
-            toast.error("Email ou senha incorretos");
-          } else {
-            toast.error("Erro ao fazer login");
-          }
+          toast.error("Email ou senha incorretos");
           return;
         }
 
         // Se o login foi bem-sucedido
-        toast.success("Bem-vindo de volta!");
-        navigate("/censo");
+        if (data) {
+          toast.success("Bem-vindo de volta!");
+          navigate("/censo");
+        }
       }
     } catch (error) {
       if (error instanceof z.ZodError) {

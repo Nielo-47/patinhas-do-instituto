@@ -5,7 +5,7 @@ import { CatCard } from "@/components/CatCard";
 import { CatDetailsModal } from "@/components/CatDetailsModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/lib/supabase";
+import { fetchGatos } from "@/lib/backend";
 import { Loader2, Search, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,23 +36,13 @@ const Censo = () => {
 
   const fetchCats = async () => {
     setLoading(true);
-    // MODIFICAÇÃO 2: Adicionado .neq("status", "adotado") para excluir os adotados da busca inicial
-    const { data, error } = await supabase
-      .from("gatos")
-      .select("*")
-      .neq("status", "falecido")
-      .neq("status", "adotado") // <-- Adicionado aqui
-      .order("created_at", { ascending: false });
-
-    if (!error && data) {
-      const mappedData = data.map((cat) => ({
-        ...cat,
-        data_adocao_falecimento: cat.data_adocao_falecimento
-          ? new Date(cat.data_adocao_falecimento)
-          : undefined,
-      }));
-      setCats(mappedData);
-      setFilteredCats(mappedData);
+    // Exclui falecidos e adotados da busca inicial (igual ao .neq antigo).
+    try {
+      const data = await fetchGatos({ onlyAtivos: true });
+      setCats(data);
+      setFilteredCats(data);
+    } catch (error) {
+      console.error(error);
     }
     setLoading(false);
   };

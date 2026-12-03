@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { supabase } from "@/lib/supabase";
+import { confirmPassword } from "@/lib/backend";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -14,78 +14,26 @@ export default function RedefinirSenha() {
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
 
+  // O PocketBase entrega o token de redefinição direto no link
+  // (configurado no template do e-mail: /redefinir-senha?token=...).
+  // Não há troca de código por sessão como no Supabase.
+  const token = searchParams.get("token") ?? "";
+  const hasToken = !!token;
+
   const [senha, setSenha] = useState("");
   const [confirmSenha, setConfirmSenha] = useState("");
   const [loading, setLoading] = useState(false);
-  const [checkingLink, setCheckingLink] = useState(true);
 
-  useEffect(() => {
-    const prepareRecoverySession = async () => {
-      const hashParams = new URLSearchParams(window.location.hash.substring(1));
-      const accessToken = hashParams.get("access_token");
-      const refreshToken = hashParams.get("refresh_token");
-      const type = hashParams.get("type");
-      const code = searchParams.get("code");
-
-      if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-
-        if (error) {
-          toast({
-            title: "Link inválido",
-            description:
-              "Não foi possível validar o link de redefinição de senha.",
-            variant: "destructive",
-          });
-          navigate("/auth");
-          return;
-        }
-
-        setCheckingLink(false);
-        return;
-      }
-
-      if (accessToken && refreshToken && type === "recovery") {
-        const { error } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        });
-
-        if (error) {
-          toast({
-            title: "Link inválido",
-            description:
-              "Não foi possível validar o link de redefinição de senha.",
-            variant: "destructive",
-          });
-          navigate("/auth");
-          return;
-        }
-
-        setCheckingLink(false);
-        return;
-      }
-
-      const { data } = await supabase.auth.getSession();
-
-      if (data.session) {
-        setCheckingLink(false);
-        return;
-      }
-
+  const handleRedefinirSenha = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!hasToken) {
       toast({
         title: "Link inválido",
         description: "O link de redefinição de senha é inválido ou expirou.",
         variant: "destructive",
       });
-      navigate("/auth");
-    };
-
-    void prepareRecoverySession();
-  }, [searchParams, navigate, toast]);
-
-  const handleRedefinirSenha = async (e: React.FormEvent) => {
-    e.preventDefault();
+      return;
+    }
     if (!senha || !confirmSenha) {
       toast({ title: "Preencha todos os campos", variant: "destructive" });
       return;
@@ -94,21 +42,19 @@ export default function RedefinirSenha() {
       toast({ title: "As senhas não coincidem", variant: "destructive" });
       return;
     }
-    if (checkingLink) return;
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: senha });
-
+      const { error } = await confirmPassword(token, senha);
       if (error) throw error;
 
       toast({ title: "Senha redefinida com sucesso!" });
       navigate("/auth");
     } catch (err: unknown) {
       const errorMessage =
-        err instanceof Error
-          ? err.message
-          : "Não foi possível redefinir a senha";
+        (err as { response?: { message?: string } })?.response?.message ||
+        (err instanceof Error ? err.message : "") ||
+        "Não foi possível redefinir a senha";
 
       toast({
         title: "Erro",
@@ -142,7 +88,6 @@ export default function RedefinirSenha() {
                 onChange={(e) => setSenha(e.target.value)}
                 required
                 className="rounded-xl"
-                disabled={checkingLink}
               />
             </div>
 
@@ -154,20 +99,16 @@ export default function RedefinirSenha() {
                 onChange={(e) => setConfirmSenha(e.target.value)}
                 required
                 className="rounded-xl"
-                disabled={checkingLink}
               />
             </div>
 
             <Button
               type="submit"
               className="w-full flex justify-center gap-2"
-              disabled={loading || checkingLink}
+              disabled={loading || !hasToken}
             >
-              {checkingLink ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Validando link...
-                </>
+              {!hasToken ? (
+                "Link inválido"
               ) : loading ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />

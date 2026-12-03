@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { supabase } from "@/lib/supabase";
+import { fetchCensos } from "@/lib/backend";
 import { Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import {
@@ -49,17 +49,17 @@ const Graficos = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchCensos();
+    fetchCensosData();
   }, []);
 
-  const fetchCensos = async () => {
+  const fetchCensosData = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("censo_mensal")
-      .select("*")
-      .order("mes_ano", { ascending: true });
-
-    if (!error && data) setCensos(data);
+    try {
+      const data = await fetchCensos();
+      setCensos(data);
+    } catch (error) {
+      console.error(error);
+    }
     setLoading(false);
   };
 

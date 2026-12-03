@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { supabase } from "@/lib/supabase";
+import { fetchGatos } from "@/lib/backend";
 import { Loader2, Pencil } from "lucide-react";
 import {
   Dialog,
@@ -17,7 +17,7 @@ interface Cat {
   id: string;
   nome: string;
   fotos: string[] | null;
-  created_at: string;
+  created: string;
 }
 
 const Memorial = () => {
@@ -33,14 +33,14 @@ const Memorial = () => {
 
   const fetchDeceasedCats = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("gatos")
-      .select("id, nome, fotos, created_at")
-      .eq("status", "falecido")
-      .order("created_at", { ascending: false });
-
-    if (!error && data) {
-      setCats(data);
+    try {
+      const all = await fetchGatos({});
+      const deceased = all
+        .filter((cat) => cat.status === "falecido")
+        .sort((a, b) => b.created.localeCompare(a.created));
+      setCats(deceased);
+    } catch (error) {
+      console.error(error);
     }
     setLoading(false);
   };
@@ -138,7 +138,7 @@ const Memorial = () => {
                       className="text-sm opacity-60"
                       style={{ color: "hsl(283 72% 16%)" }}
                     >
-                      {new Date(cat.created_at).getFullYear()}
+                      {new Date(cat.created).getFullYear()}
                     </p>
                   </div>
                 </div>
@@ -192,7 +192,7 @@ const Memorial = () => {
                         style={{ color: "hsl(283 72% 16%)" }}
                       >
                         Em memória desde{" "}
-                        {new Date(cat.created_at).getFullYear()}
+                        {new Date(cat.created).getFullYear()}
                       </p>
                     </div>
                   </div>
@@ -237,7 +237,7 @@ const Memorial = () => {
                 <div className="text-center py-4">
                   <p style={{ color: "hsl(283 72% 16% / 0.7)" }}>
                     Em memória desde{" "}
-                    {new Date(selectedCat.created_at).getFullYear()}
+                    {new Date(selectedCat.created).getFullYear()}
                   </p>
                 </div>
                 {isProtetor && (

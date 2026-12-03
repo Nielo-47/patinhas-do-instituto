@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { createPedido, fetchGato } from "@/lib/backend";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,16 +24,8 @@ export default function FormularioAdocao() {
 
   const { data: gato } = useQuery({
     queryKey: ["gato", id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("gatos")
-        .select("*")
-        .eq("id", id)
-        .single();
-
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => fetchGato(id!),
+    enabled: !!id,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,26 +43,13 @@ export default function FormularioAdocao() {
     setLoading(true);
 
     try {
-      // Inserir pedido de adoção
-      const { error: insertError } = await supabase
-        .from("pedidos_adocao")
-        .insert({
-          id: id,
-          nome_candidato: formData.nome_candidato,
-          contato_candidato: formData.contato_candidato,
-          termo_compromisso_aceito: formData.termo_aceito,
-        });
-
-      if (insertError) throw insertError;
-
-      // Enviar email de notificação
-      await supabase.functions.invoke("notificar-adocao", {
-        body: {
-          id: id,
-          nome_gato: gato?.nome || "Gato",
-          nome_candidato: formData.nome_candidato,
-          contato_candidato: formData.contato_candidato,
-        },
+      // O hook do servidor (pb_hooks/main.pb.js) envia o e-mail de
+      // notificação quando o pedido é criado — não há segunda chamada.
+      await createPedido({
+        gatoId: id!,
+        nomeCandidato: formData.nome_candidato,
+        contatoCandidato: formData.contato_candidato,
+        termoAceito: formData.termo_aceito,
       });
 
       toast({

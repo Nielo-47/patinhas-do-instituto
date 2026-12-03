@@ -3,7 +3,7 @@ import { Logo } from "./Logo";
 import { Button } from "./ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { UserCircle, LogOut, Menu, X } from "lucide-react";
-import { signOut } from "@/lib/supabase";
+import { signOut } from "@/lib/backend";
 import { toast } from "sonner";
 import { useState } from "react";
 

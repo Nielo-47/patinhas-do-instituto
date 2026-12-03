@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/lib/supabase";
+import { fetchProtetor, fetchAtividade } from "@/lib/backend";
 import {
   Loader2,
   ArrowLeft,
@@ -37,33 +37,26 @@ const AtividadeProtetor = () => {
 
   useEffect(() => {
     if (id) {
-      fetchProtetor();
+      fetchProtetorData();
       fetchAtividades();
     }
   }, [id]);
 
-  const fetchProtetor = async () => {
-    const { data, error } = await supabase
-      .from("protetores")
-      .select("*")
-      .eq("id", id)
-      .single();
+  const fetchProtetorData = async () => {
+    const data = await fetchProtetor(id!);
 
-    if (!error && data) {
+    if (data) {
       setProtetor(data);
     }
   };
 
   const fetchAtividades = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("protetor_atividade_historico")
-      .select("*")
-      .eq("protetor_id", id)
-      .order("data_referencia", { ascending: true });
-
-    if (!error && data) {
+    try {
+      const data = await fetchAtividade(id!);
       setAtividades(data);
+    } catch (error) {
+      console.error(error);
     }
     setLoading(false);
   };

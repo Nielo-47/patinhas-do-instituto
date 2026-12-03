@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { fetchSlides } from "@/lib/backend";
+import type { CarouselSlide } from "@/lib/backend";
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,13 +11,6 @@ import { Button } from "./ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 
-interface CarouselSlide {
-  id: string;
-  imagem_url: string;
-  descricao: string | null;
-  ordem: number;
-}
-
 export const HomeCarousel = () => {
   const [slides, setSlides] = useState<CarouselSlide[]>([]);
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -25,7 +19,7 @@ export const HomeCarousel = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetchSlides();
+    fetchSlidesAtivos();
   }, []);
 
   useEffect(() => {
@@ -36,14 +30,12 @@ export const HomeCarousel = () => {
     return () => clearInterval(interval);
   }, [slides.length]);
 
-  const fetchSlides = async () => {
-    const { data, error } = await supabase
-      .from("carrossel_home")
-      .select("*")
-      .eq("ativo", true)
-      .order("ordem", { ascending: true });
-    if (!error && data) {
+  const fetchSlidesAtivos = async () => {
+    try {
+      const data = await fetchSlides(true);
       setSlides(data);
+    } catch (error) {
+      console.error(error);
     }
     setLoading(false);
   };

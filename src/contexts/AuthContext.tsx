@@ -5,12 +5,11 @@ import {
   useState,
   ReactNode,
 } from "react";
-import { User, Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { pb } from "@/lib/pb";
+import type { AuthRecord } from "pocketbase";
 
 interface AuthContextType {
-  user: User | null;
-  session: Session | null;
+  user: AuthRecord | null;
   loading: boolean;
   isProtetor: boolean;
   protetorId: string | null;
@@ -19,7 +18,6 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
-  session: null,
   loading: true,
   isProtetor: false,
   protetorId: null,
@@ -35,56 +33,33 @@ export const useAuth = () => {
 };
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  // No PocketBase o registro de usuário É o perfil (users = protetores),
+  // então protetorId/isProtetorAdmin vêm direto do authStore — sem a
+  // consulta extra à tabela protetores que o Supabase exigia.
+  const [user, setUser] = useState<AuthRecord | null>(pb.authStore.record);
   const [loading, setLoading] = useState(true);
-  const [protetorId, setProtetorId] = useState<string | null>(null);
-  const [isProtetorAdmin, setIsProtetorAdmin] = useState(false);
 
   useEffect(() => {
-    // Set up auth state listener
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (event === "SIGNED_OUT") {
-        setLoading(false);
-        setProtetorId(null);
-        setIsProtetorAdmin(false);
+    const refresh = async () => {
+      // Revalida o token/sessão salvo (o token dura 30 dias no servidor).
+      if (pb.authStore.isValid) {
+        try {
+          await pb.collection("users").authRefresh();
+        } catch {
+          pb.authStore.clear();
+        }
       }
-    });
-
-    // Check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
+      setUser(pb.authStore.record);
       setLoading(false);
+    };
+
+    const unsubscribe = pb.authStore.onChange(() => {
+      setUser(pb.authStore.record);
     });
 
-    return () => subscription.unsubscribe();
+    refresh();
+    return () => unsubscribe();
   }, []);
-
-  // Check admin role and protetor ID
-  useEffect(() => {
-    if (user) {
-      // Check if user is admin
-      setTimeout(async () => {
-        // Get protetor ID and admin status
-        const { data: protetorData } = await supabase
-          .from("protetores")
-          .select("id, is_admin")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        setProtetorId(protetorData?.id || null);
-        setIsProtetorAdmin(protetorData?.is_admin || false);
-      }, 0);
-    } else {
-      setProtetorId(null);
-      setIsProtetorAdmin(false);
-    }
-  }, [user]);
 
   const isProtetor = !!user;
 
@@ -92,11 +67,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     <AuthContext.Provider
       value={{
         user,
-        session,
         loading,
         isProtetor,
-        protetorId,
-        isProtetorAdmin,
+        protetorId: user?.id ?? null,
+        isProtetorAdmin: !!user?.is_admin,
       }}
     >
       {children}

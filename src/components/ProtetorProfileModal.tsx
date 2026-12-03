@@ -2,7 +2,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { UserCircle, Award, Heart, TrendingUp, Calendar, Mail, MapPin } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { fetchAtividade } from "@/lib/backend";
 
 interface Protetor {
   id: string;
@@ -30,30 +30,28 @@ interface AtividadeHistorico {
 export const ProtetorProfileModal = ({ protetor, open, onOpenChange }: ProtetorProfileModalProps) => {
   const [chartData, setChartData] = useState<any[]>([]);
 
-  useEffect(() => {
-    if (protetor) {
-      fetchAtividade();
-    }
-  }, [protetor]);
-
-  const fetchAtividade = async () => {
+  const fetchAtividadeData = async () => {
     if (!protetor) return;
 
-    const { data } = await supabase
-      .from('protetor_atividade_historico')
-      .select('*')
-      .eq('protetor_id', protetor.id)
-      .order('data_referencia', { ascending: true });
-
-    if (data) {
+    try {
+      const data = await fetchAtividade(protetor.id);
       const formattedData = data.map((item: AtividadeHistorico) => ({
         mes: new Date(item.data_referencia).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }),
         cadastros: item.gatos_cadastrados_mes,
         edicoes: item.gatos_editados_mes
       }));
       setChartData(formattedData);
+    } catch (error) {
+      console.error(error);
     }
   };
+
+  useEffect(() => {
+    if (protetor) {
+      fetchAtividadeData();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [protetor]);
 
   if (!protetor) return null;
 

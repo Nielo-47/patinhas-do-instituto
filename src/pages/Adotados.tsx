@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { supabase } from "@/lib/supabase";
+import { fetchGatos } from "@/lib/backend";
 import { Loader2, Pencil } from "lucide-react";
 import {
   Dialog,
@@ -34,16 +34,18 @@ const Adotados = () => {
 
   const fetchAdoptedCats = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("gatos")
-      .select("id, nome, fotos, data_adocao_falecimento, mensagem")
-      .eq("status", "adotado")
-      .order("data_adocao_falecimento", { ascending: false });
-
-    console.log("Fetch Adopted Cats - Data:", data);
-
-    if (!error && data) {
-      setCats(data);
+    try {
+      const all = await fetchGatos({});
+      const adopted = all
+        .filter((cat) => cat.status === "adotado")
+        .sort((a, b) => {
+          const da = a.data_adocao_falecimento ?? "";
+          const db = b.data_adocao_falecimento ?? "";
+          return db.localeCompare(da);
+        });
+      setCats(adopted);
+    } catch (error) {
+      console.error(error);
     }
     setLoading(false);
   };

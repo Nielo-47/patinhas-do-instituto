@@ -3,7 +3,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/lib/supabase";
+import { fetchProtetores } from "@/lib/backend";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -43,19 +43,18 @@ const Protetores = () => {
   }, [user, authLoading, navigate]);
 
   useEffect(() => {
-    fetchProtetores();
+    fetchProtetoresData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchProtetores = async () => {
+  const fetchProtetoresData = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("protetores")
-      .select("*")
-      .order("data_cadastro", { ascending: false });
-
-    if (!error && data) {
+    try {
+      const data = await fetchProtetores();
       setProtetores(data);
       setFilteredProtetores(data);
+    } catch (error) {
+      console.error(error);
     }
     setLoading(false);
   };
