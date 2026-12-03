@@ -46,9 +46,8 @@ docker exec patinhas-pocketbase /usr/local/bin/pocketbase \
 2. Edite `hub/core/funnel-students/patinhas/serve.json`: proxy
    `http://patinhas-caddy:80` → `http://patinhas-pocketbase:8090`.
 3. Vercel: env `VITE_PB_URL` = URL pública do funnel (HTTPS).
-4. Desabilitar `.github/workflows/supabase-keep-alive.yml` (o pausar do
-   projeto cloud agora é desejado).
-5. Após o período de rollback, apagar o projeto Supabase Cloud.
+4. Após o período de rollback, apagar o projeto Supabase Cloud.
+   (Merge em main, remoção do repo e do keep-alive já feitos.)
 
 ## Migração de dados (Fase 4)
 
