@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { fetchGatos } from "@/lib/backend";
+import { thumbUrl } from "@/lib/pb";
 import { Loader2, Pencil } from "lucide-react";
 import {
   Dialog,
@@ -119,7 +120,9 @@ const Adotados = () => {
                   >
                     {cat.fotos?.[0] ? (
                       <img
-                        src={cat.fotos[0]}
+                        src={thumbUrl(cat.fotos[0], "300x300")}
+                        loading="lazy"
+                        decoding="async"
                         alt={cat.nome}
                         className="w-full h-full object-cover"
                         // Filtro grayscale removido para imagens coloridas
@@ -168,7 +171,9 @@ const Adotados = () => {
                     >
                       {cat.fotos?.[0] ? (
                         <img
-                          src={cat.fotos[0]}
+                          src={thumbUrl(cat.fotos[0], "300x300")}
+                          loading="lazy"
+                          decoding="async"
                           alt={cat.nome}
                           className="w-full h-full object-cover"
                         />
@@ -248,7 +253,9 @@ const Adotados = () => {
                   {selectedCat.fotos?.map((foto, index) => (
                     <img
                       key={index}
-                      src={foto}
+                      src={thumbUrl(foto, "600x600")}
+                      loading="lazy"
+                      decoding="async"
                       alt={`${selectedCat.nome} foto ${index + 1}`}
                       // width behavior:
                       // - object-cover fills the square area

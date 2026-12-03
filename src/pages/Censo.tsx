@@ -10,6 +10,7 @@ import { Loader2, Search, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Cat, CatStatus } from "@/lib/models";
+import { thumbUrl } from "@/lib/pb";
 
 // MODIFICAÇÃO 1: Removido o status "adotado" das opções de filtro
 const statusOptions: { value: CatStatus; label: string }[] = [
@@ -126,7 +127,7 @@ const Censo = () => {
                 key={cat.id}
                 id={cat.id}
                 nome={cat.nome}
-                foto={cat.fotos?.[0]}
+                foto={thumbUrl(cat.fotos?.[0], "300x300")}
                 castrado={cat.castrado}
                 vacinado={cat.vacinado}
                 onClick={() => setSelectedCat(cat)}

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { fetchGatos } from "@/lib/backend";
+import { thumbUrl } from "@/lib/pb";
 import { Loader2, Pencil } from "lucide-react";
 import {
   Dialog,
@@ -110,7 +111,9 @@ const Memorial = () => {
                   >
                     {cat.fotos?.[0] ? (
                       <img
-                        src={cat.fotos[0]}
+                        src={thumbUrl(cat.fotos[0], "300x300")}
+                        loading="lazy"
+                        decoding="async"
                         alt={cat.nome}
                         className="w-full h-full object-cover"
                         style={{ filter: "grayscale(100%)" }}
@@ -162,7 +165,9 @@ const Memorial = () => {
                     >
                       {cat.fotos?.[0] ? (
                         <img
-                          src={cat.fotos[0]}
+                          src={thumbUrl(cat.fotos[0], "300x300")}
+                          loading="lazy"
+                          decoding="async"
                           alt={cat.nome}
                           className="w-full h-full object-cover"
                           style={{ filter: "grayscale(100%)" }}
@@ -227,7 +232,9 @@ const Memorial = () => {
               <div className="space-y-4">
                 {selectedCat.fotos?.[0] && (
                   <img
-                    src={selectedCat.fotos[0]}
+                    src={thumbUrl(selectedCat.fotos[0], "600x600")}
+                    loading="lazy"
+                    decoding="async"
                     alt={selectedCat.nome}
                     className="w-full h-64 object-cover rounded-2xl"
                     style={{ filter: "grayscale(100%)" }}

@@ -32,3 +32,13 @@ export function fileUrls(
     .filter(Boolean)
     .map((f) => fileUrl(collection, recordId, f));
 }
+
+/**
+ * Anexa `?thumb=<size>` a uma URL de arquivo do PocketBase (os thumbs são
+ * gerados no primeiro acesso e servidos com cache de 30 dias). Use somente
+ * tamanhos declarados no campo do collection (ex.: "300x300", "600x600").
+ */
+export function thumbUrl(url: string | null | undefined, thumb = "300x300"): string {
+  if (!url) return "";
+  return url.includes("?") ? url : `${url}?thumb=${thumb}`;
+}
