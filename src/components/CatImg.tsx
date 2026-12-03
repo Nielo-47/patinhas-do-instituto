@@ -27,7 +27,7 @@ export const CatImg = ({ src, alt, className }: CatImgProps) => {
       <div
         className={`flex items-center justify-center bg-muted ${className ?? ""}`}
       >
-        <CatIcon className="w-12 h-12 text-muted-foreground" />
+        <CatIcon className="w-12 h-12 text-secondary animate-pulse" />
       </div>
     );
   }
