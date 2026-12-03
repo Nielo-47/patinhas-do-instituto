@@ -15,6 +15,14 @@ services:
     ports:
       # Loopback only. The tailscale funnel is the sole public route.
       - "127.0.0.1:8090:8090"
+    # Sem --hideDashboard nesta versão (0.40): o hardening do painel é feito
+    # via settings.superuserIPs (loopback/redes docker), aplicado por API.
+    command: ["serve",
+              "--http=0.0.0.0:8090",
+              "--dir=/pb_data",
+              "--migrationsDir=/pb_migrations",
+              "--hooksDir=/pb_hooks",
+              "--hooksWatch=false"]
     environment:
       # Used by pb_hooks/main.pb.js (adoption notification e-mail).
       RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -22,9 +30,9 @@ services:
       - ./pb_data:/pb_data
       - ./pb_migrations:/pb_migrations:ro
       - ./pb_hooks:/pb_hooks:ro
-    # Enable at cutover so funnel-patinhas can resolve this container by name:
-    # networks:
-    #   - students
-# networks:
-#   students:
-#     external: true
+    # Necessário para o funnel-patinhas resolver este container por nome.
+    networks:
+      - students
+networks:
+  students:
+    external: true
