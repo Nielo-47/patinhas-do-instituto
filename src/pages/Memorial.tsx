@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { fetchGatos } from "@/lib/backend";
 import { CatImg } from "@/components/CatImg";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2, Pencil } from "lucide-react";
 import {
   Dialog,
@@ -22,29 +23,13 @@ interface Cat {
 }
 
 const Memorial = () => {
-  const [cats, setCats] = useState<Cat[]>([]);
+  const { data: cats = [], isLoading: loading } = useQuery({
+    queryKey: ["gatos"],
+    queryFn: fetchGatos,
+  });
   const [selectedCat, setSelectedCat] = useState<Cat | null>(null);
-  const [loading, setLoading] = useState(true);
   const { isProtetor } = useAuth();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    fetchDeceasedCats();
-  }, []);
-
-  const fetchDeceasedCats = async () => {
-    setLoading(true);
-    try {
-      const all = await fetchGatos({});
-      const deceased = all
-        .filter((cat) => cat.status === "falecido")
-        .sort((a, b) => b.created.localeCompare(a.created));
-      setCats(deceased);
-    } catch (error) {
-      console.error(error);
-    }
-    setLoading(false);
-  };
 
   const handleEdit = () => {
     navigate(`/editar-gato/${selectedCat.id}`);

@@ -1,9 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchProtetores } from "@/lib/backend";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -20,10 +21,7 @@ import { ProtetorProfileModal } from "@/components/ProtetorProfileModal";
 import { Protetor } from "@/lib/models";
 
 const Protetores = () => {
-  const [protetores, setProtetores] = useState<Protetor[]>([]);
-  const [filteredProtetores, setFilteredProtetores] = useState<Protetor[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
-  const [loading, setLoading] = useState(true);
   const [selectedProtetor, setSelectedProtetor] = useState<Protetor | null>(
     null
   );
@@ -42,35 +40,19 @@ const Protetores = () => {
     }
   }, [user, authLoading, navigate]);
 
-  useEffect(() => {
-    fetchProtetoresData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const { data: protetores = [], isLoading: loading } = useQuery({
+    queryKey: ["protetores"],
+    queryFn: fetchProtetores,
+  });
 
-  const fetchProtetoresData = async () => {
-    setLoading(true);
-    try {
-      const data = await fetchProtetores();
-      setProtetores(data);
-      setFilteredProtetores(data);
-    } catch (error) {
-      console.error(error);
-    }
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    if (searchTerm) {
-      const filtered = protetores.filter(
-        (p) =>
-          p.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          p.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          p.campus.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-      setFilteredProtetores(filtered);
-    } else {
-      setFilteredProtetores(protetores);
-    }
+  const filteredProtetores = useMemo(() => {
+    if (!searchTerm) return protetores;
+    return protetores.filter(
+      (p) =>
+        p.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        p.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        p.campus.toLowerCase().includes(searchTerm.toLowerCase())
+    );
   }, [searchTerm, protetores]);
 
   if (authLoading) {

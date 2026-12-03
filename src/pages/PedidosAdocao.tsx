@@ -138,7 +138,7 @@ export default function PedidosAdocao() {
 
     try {
       // 3) Buscar status atual do gato para decidir se precisamos reassign
-      const gatosList = await fetchGatos({});
+      const gatosList = await fetchGatos();
       const gatoRow = gatosList.find((g) => g.id === pedido.gatos!.id);
 
       const gatoStatusAtual: string = gatoRow?.status ?? "";

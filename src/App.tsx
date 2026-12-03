@@ -24,7 +24,16 @@ import Adotados from "./pages/Adotados";
 import ConfirmarEmail from "./pages/ConfirmarEmail";
 import RedefinirSenha from "./pages/RedefinirSenha";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Cache compartilhado entre navegações: voltar para uma página não
+      // refaz o fetch (matando a sensação de "recarrega tudo do zero").
+      staleTime: 5 * 60 * 1000,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 // Component to handle scroll-to-top on route change
 const ScrollToTop = () => {

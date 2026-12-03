@@ -151,18 +151,23 @@ export const confirmPassword = async (token: string, senha: string) => {
 // Gatos
 // ---------------------------------------------------------------------------
 
-export async function fetchGatos(params: {
-  onlyAtivos?: boolean;
-}): Promise<Cat[]> {
-  let filter = "";
-  if (params.onlyAtivos) {
-    filter = 'status != "falecido" && status != "adotado"';
-  }
+export async function fetchGatos(): Promise<Cat[]> {
   const recs = await pb.collection("gatos").getFullList({
-    filter,
     sort: "-created",
   });
   return recs.map(mapCat);
+}
+
+/**
+ * Ano de adoção exibível, ou null quando a data não existe/é inválida
+ * (o prod antigo tinha gatos marcados adotados sem data; `new Date(null)`
+ * renderizava "1969").
+ */
+export function adoptionYear(date: string | null | undefined): number | null {
+  if (!date) return null;
+  const d = new Date(date);
+  if (isNaN(d.getTime()) || d.getFullYear() < 1971) return null;
+  return d.getFullYear();
 }
 
 export async function fetchGato(id: string): Promise<Cat | null> {

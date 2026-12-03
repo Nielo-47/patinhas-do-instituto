@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { fetchGatos } from "@/lib/backend";
+import { fetchGatos, adoptionYear } from "@/lib/backend";
 import { CatImg } from "@/components/CatImg";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2, Pencil } from "lucide-react";
 import {
   Dialog,
@@ -23,33 +24,13 @@ interface Cat {
 }
 
 const Adotados = () => {
-  const [cats, setCats] = useState<Cat[]>([]);
+  const { data: cats = [], isLoading: loading } = useQuery({
+    queryKey: ["gatos"],
+    queryFn: fetchGatos,
+  });
   const [selectedCat, setSelectedCat] = useState<Cat | null>(null);
-  const [loading, setLoading] = useState(true);
   const { isProtetor } = useAuth();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    fetchAdoptedCats();
-  }, []);
-
-  const fetchAdoptedCats = async () => {
-    setLoading(true);
-    try {
-      const all = await fetchGatos({});
-      const adopted = all
-        .filter((cat) => cat.status === "adotado")
-        .sort((a, b) => {
-          const da = a.data_adocao_falecimento ?? "";
-          const db = b.data_adocao_falecimento ?? "";
-          return db.localeCompare(da);
-        });
-      setCats(adopted);
-    } catch (error) {
-      console.error(error);
-    }
-    setLoading(false);
-  };
 
   const handleEdit = () => {
     navigate(`/editar-gato/${selectedCat.id}`);
@@ -143,9 +124,8 @@ const Adotados = () => {
                       style={{ color: "hsl(283 72% 16%)" }}
                     >
                       Adotado em{" "}
-                      {cat.data_adocao_falecimento
-                        ? new Date(cat.data_adocao_falecimento).getFullYear()
-                        : 2025}
+                      {adoptionYear(cat.data_adocao_falecimento) ??
+                        "data não registrada"}
                     </p>
                   </div>
                 </div>
@@ -190,8 +170,9 @@ const Adotados = () => {
                         className="text-sm opacity-60"
                         style={{ color: "hsl(283 72% 16%)" }}
                       >
-                        Encontrou um lar em{" "}
-                        {new Date(cat.data_adocao_falecimento).getFullYear()}
+                        Encontrou um lar —{" "}
+                        {adoptionYear(cat.data_adocao_falecimento) ??
+                          "data não registrada"}
                       </p>
                     </div>
                   </div>
@@ -260,11 +241,12 @@ const Adotados = () => {
                     className="font-semibold"
                     style={{ color: "hsl(283 72% 16%)" }}
                   >
-                    Lar doce lar desde{" "}
-                    {new Date(
-                      selectedCat.data_adocao_falecimento
-                    ).getFullYear()}
-                    !
+                    Lar doce lar{" "}
+                    {adoptionYear(selectedCat.data_adocao_falecimento)
+                      ? `desde ${adoptionYear(
+                          selectedCat.data_adocao_falecimento
+                        )}!`
+                      : "— data não registrada!"}
                   </p>
                   <p
                     className="text-sm"

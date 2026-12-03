@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CatCard } from "@/components/CatCard";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { fetchGatos } from "@/lib/backend";
 import { Loader2, Search, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { Cat, CatStatus } from "@/lib/models";
 
@@ -18,36 +19,33 @@ const statusOptions: { value: CatStatus; label: string }[] = [
   { value: "desconhecido", label: "Desconhecido" },
 ];
 
+const PAGE_SIZE = 20;
+
 const Censo = () => {
-  const [cats, setCats] = useState<Cat[]>([]);
-  const [filteredCats, setFilteredCats] = useState<Cat[]>([]);
+  const { data: gatos = [], isLoading } = useQuery({
+    queryKey: ["gatos"],
+    queryFn: fetchGatos,
+  });
   const [selectedStatus, setSelectedStatus] = useState<CatStatus | "all">(
     "all"
   );
   const [searchTerm, setSearchTerm] = useState("");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedCat, setSelectedCat] = useState<Cat | null>(null);
-  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const { isProtetor } = useAuth();
 
-  useEffect(() => {
-    fetchCats();
-  }, []);
+  // Exclui falecidos e adotados (igual ao .neq antigo) — os três públicos
+  // (Censo/Adotados/Memorial) compartilham o mesmo cache de ["gatos"].
+  const cats = useMemo(
+    () =>
+      gatos.filter(
+        (cat) => cat.status !== "falecido" && cat.status !== "adotado"
+      ),
+    [gatos]
+  );
 
-  const fetchCats = async () => {
-    setLoading(true);
-    // Exclui falecidos e adotados da busca inicial (igual ao .neq antigo).
-    try {
-      const data = await fetchGatos({ onlyAtivos: true });
-      setCats(data);
-      setFilteredCats(data);
-    } catch (error) {
-      console.error(error);
-    }
-    setLoading(false);
-  };
-
-  useEffect(() => {
+  const filteredCats = useMemo(() => {
     let filtered = cats;
 
     if (selectedStatus !== "all") {
@@ -60,8 +58,14 @@ const Censo = () => {
       );
     }
 
-    setFilteredCats(filtered);
-  }, [selectedStatus, searchTerm, cats]);
+    return filtered;
+  }, [cats, selectedStatus, searchTerm]);
+
+  const visibleCats = filteredCats.slice(0, visibleCount);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [selectedStatus, searchTerm]);
 
   return (
     <div className="min-h-screen gradient-purple-dark">
@@ -111,28 +115,43 @@ const Censo = () => {
         </div>
 
         <p className="text-center text-primary mb-6 text-lg font-bold">
-          Mostrando {filteredCats.length} de {cats.length} gatos
+          Mostrando {Math.min(visibleCount, filteredCats.length)} de{" "}
+          {filteredCats.length} gatos
         </p>
 
         {/* Cats Grid/List */}
-        {loading ? (
+        {isLoading ? (
           <div className="flex justify-center items-center min-h-[400px]">
             <Loader2 className="w-12 h-12 animate-spin text-primary" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-            {filteredCats.map((cat) => (
-              <CatCard
-                key={cat.id}
-                id={cat.id}
-                nome={cat.nome}
-                foto={cat.fotos?.[0]}
-                castrado={cat.castrado}
-                vacinado={cat.vacinado}
-                onClick={() => setSelectedCat(cat)}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+              {visibleCats.map((cat) => (
+                <CatCard
+                  key={cat.id}
+                  id={cat.id}
+                  nome={cat.nome}
+                  foto={cat.fotos?.[0]}
+                  castrado={cat.castrado}
+                  vacinado={cat.vacinado}
+                  onClick={() => setSelectedCat(cat)}
+                />
+              ))}
+            </div>
+            {filteredCats.length > visibleCats.length && (
+              <div className="flex justify-center mt-8">
+                <Button
+                  variant="accent"
+                  onClick={() => setVisibleCount((v) => v + PAGE_SIZE)}
+                  className="gap-2"
+                >
+                  Ver mais ({filteredCats.length - visibleCats.length}{" "}
+                  restantes)
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </main>
 
